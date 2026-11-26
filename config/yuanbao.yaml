@@ -1,0 +1,121 @@
+# 腾讯元宝（PC 客户端 / Web）
+#
+# 说明：api 段里的路径来自方案书 3.3.5 的"实测结论"，但客户端升级可能变化。
+# 任何 404/空数组，先跑 `python -m aichatexport sniff --product yuanbao` 重新抓一遍，
+# 把真实 method/url/headers 回填到这里即可，不用改代码。
+
+product: yuanbao
+display_name: 腾讯元宝
+
+web:
+  origin: https://yuanbao.tencent.com
+  login_url: https://yuanbao.tencent.com/chat
+  app_url_patterns:
+    - yuanbao.tencent.com
+
+profiles:
+  # 目录不存在就跳过，全部只读探测
+  - "{LOCALAPPDATA}/com.tencent.yuanbao/EBWebView/Default"
+  - "{LOCALAPPDATA}/Yuanbao/EBWebView/Default"
+  - "{LOCALAPPDATA}/Programs/Yuanbao/EBWebView/Default"
+
+launch:
+  process_names: [Yuanbao.exe]
+  install_candidates:
+    - "{LOCALAPPDATA}/Programs/Yuanbao/Yuanbao.exe"
+    - "{PROGRAMFILES}/Tencent/Yuanbao/Yuanbao.exe"
+  webview2_env:
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222"
+  cdp_port: 9222
+
+api:
+  base_url: https://yuanbao.tencent.com
+  page_size: 30
+  list:
+    path: /api/user/agent/conversation/v3/list
+    pagination: cursor
+    params:
+      cursor: "{cursor}"
+      count: "{limit}"
+    response:
+      items: [data.conversations, data.conversation_list]
+      next_cursor: [data.next_cursor, data.nextCursor, data.pagination.nextCursor]
+      has_more: [data.hasMore, data.has_more, data.pagination.hasMore]
+      total: [data.total, data.totalResults, data.pagination.totalResults]
+  list_variants:
+    # 方案书 3.7 手段 3：三套列表分页池可能不同，合并提高覆盖率
+    - name: list_im
+      path: /api/user/agent/conversation/list_im
+    - name: listq
+      path: /api/user/agent/conversation/listq
+  detail:
+    path: /api/user/agent/conversation/v1/detail
+    pagination: offset
+    page_size: 30
+    sort: asc
+    params:
+      conv_id: "{conv_id}"
+      offset: "{offset}"
+      limit: "{limit}"
+    response:
+      items: data.convs
+      has_more: data.hasMore
+      total: data.maxIndex
+    # 部分版本用消息游标替代 offset，越界时会返回空页
+    cursor_fallbacks: [before_msg_id, after_msg_id]
+
+auth:
+  cookie_domains: [yuanbao.tencent.com, .tencent.com]
+  refresh:
+    path: /api/v5/accountLogic/token/refresh
+    method: GET
+  # 这些头在 L1 探测签名时逐个摘除
+  signature_headers: [sign, signature, msToken, a_bogus, x-bogus, X-Bogus, timestamp, nonce, x-request-id]
+
+fields:
+  conversation:
+    conv_id: [id, conv_id, conversation_id]
+    title: [title, sessionTitle, conv_title, name]
+    created_at: [firstRepliedAt, create_time, created_at, createTime]
+    updated_at: [lastRepliedAt, update_time, updated_at, version]
+    message_count: [maxIndex, message_count, msg_count]
+    model: [chatModelId, model_name, model, model_code]
+    is_deleted: [deletedAt, is_deleted, deleted]
+  message:
+    msg_id: [id, msg_id, message_id, msgId]
+    parent_id: [parent_id, parent_msg_id]
+    role: [speaker, role, sender]
+    content: [speech, displayPrompt, content, text]
+    ts: [createTime, create_time, ts, created_at]
+    edited: [edited, is_edited]
+
+role_map:
+  "0": user
+  "1": assistant
+  "2": system
+  user: user
+  assistant: assistant
+  human: user
+  ai: assistant
+  bot: assistant
+  system: system
+
+cache:
+  # L2 本地缓存解析
+  local_storage_pattern: "Local Storage/leveldb"
+  indexeddb_patterns:
+    - "IndexedDB/*yuanbao*.indexeddb.leveldb"
+    - "IndexedDB/*.indexeddb.leveldb"
+  # 缓存 key 形如 _/api/user/agent/conversation/v1/detail|<convId>|0|30
+  # （存在 v8 序列化对象的 cacheKey 字段里，不一定在 LevelDB key 上）
+  response_key_regex: '^(?:_)?(?P<path>/api/[^|]+)\|(?P<conv>[^|]*)\|(?P<offset>\d+)\|(?P<limit>\d+)$'
+
+ui:
+  # L3 网页版兜底，选择器可覆盖
+  conversation_item: "[class*=conversation-item], [class*=session-item], [data-testid*=conversation]"
+  scroll_container: "[class*=conversation-list], [class*=session-list], aside"
+  message_item: "[class*=message-item], [class*=chat-message], [data-role]"
+  role_attr: "data-role"
+  text_selector: "[class*=content], [class*=bubble]"
+  loading_selector: "[class*=loading], [class*=typing]"
+  expand_selector: "[class*=expand], [class*=展开]"

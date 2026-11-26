@@ -1,0 +1,100 @@
+# 千问（Qwen，阿里）
+#
+# 本机实测（2026-11）：桌面端已安装，目录名为 Qianwen（夸克内核 Chromium）。
+#   进程/可执行文件：qianwen.exe（本机装在自定义路径 D:\qianwen\QianwenApp\）
+#   profile 固定在 %LOCALAPPDATA%\Qianwen\User Data\Default，与安装路径无关
+# 网页版 https://www.qianwen.com/qianwen/，接口在 chat2-api.qianwen.com：
+#   POST /api/v2/session/page/list   会话列表（limit / next_token）
+#   POST /api/v1/session/get         会话详情
+#   GET  /api/v1/session/msg/list    消息列表（带动态签名）
+#
+# 消息列表有动态签名，硬算不稳定，因此在线采集走“网页会话”：
+# 用 Playwright（系统 Edge）打开网页、复用登录态，逐个打开 /chat/<id>，
+# 捕获页面自身的 msg/list 响应再归一化。首次需要登录一次（短信/扫码）。
+#
+# 桌面端若安装，可按下面的 profiles / process_names 侦测；在线仍建议走网页会话。
+
+product: qwen
+display_name: 千问
+engine: chromium
+api_status: unverified
+
+web:
+  origin: https://www.qianwen.com
+  login_url: https://www.qianwen.com/qianwen/
+  app_url_patterns:
+    - qianwen.com
+    - tongyi.com
+
+profiles:
+  - "{LOCALAPPDATA}/Qianwen/User Data/Default"
+  - "{APPDATA}/Qianwen/User Data/Default"
+  - "{LOCALAPPDATA}/Programs/Qwen/User Data/Default"
+  - "{LOCALAPPDATA}/Qwen/User Data/Default"
+  - "{APPDATA}/Qwen/User Data/Default"
+  - "{LOCALAPPDATA}/Tongyi/User Data/Default"
+
+launch:
+  process_names: [qianwen.exe, Qwen.exe, Tongyi.exe]
+  install_candidates:
+    - "{LOCALAPPDATA}/Programs/Qianwen/qianwen.exe"
+    - "{PROGRAMFILES}/Qianwen/qianwen.exe"
+    - "{LOCALAPPDATA}/Programs/Qwen/Qwen.exe"
+    - "{PROGRAMFILES}/Qwen/Qwen.exe"
+  cdp_port: 9225
+  cdp_args: ["--remote-debugging-port=9225"]
+
+api:
+  base_url: https://chat2-api.qianwen.com
+  page_size: 50
+  list:
+    path: null
+    pagination: cursor
+  detail:
+    path: null
+    page_size: 20
+
+auth:
+  cookie_domains: [qianwen.com, .qianwen.com, tongyi.com, .tongyi.com, aliyun.com]
+  signature_headers: [x-xsrf-token, x-deviceid, x-platform, x-user-id]
+
+fields:
+  conversation:
+    conv_id: [session_id, id]
+    title: [title, summary]
+    created_at: [created_at]
+    updated_at: [updated_at, last_req_timestamp]
+    message_count: [message_count]
+    model: [model, model_name]
+    is_deleted: [is_deleted, deleted]
+  message:
+    msg_id: [req_id, id]
+    role: [role]
+    content: [content]
+    ts: [created_at, request_timestamp]
+    edited: [edited]
+
+role_map:
+  user: user
+  assistant: assistant
+  system: system
+  tool: tool
+
+# 在线采集：网页会话（驱动 config 里的 Edge，复用登录态）
+web_session:
+  driver: qwen
+  login_url: https://www.qianwen.com/qianwen/
+  profile_dir: null          # 默认 data/cache/pw-qwen
+  channel: msedge
+  headless: false
+  login_timeout: 240         # 首次登录等待秒数
+  list_path: /api/v2/session/page/list
+  history_limit: 50
+  max_scrolls: 6
+
+ui:
+  conversation_item: "[class*=session], [class*=conversation]"
+  scroll_container: ""
+  message_item: "[class*=message], [data-role]"
+  role_attr: "data-role"
+  text_selector: "[class*=content], [class*=markdown]"

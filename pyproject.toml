@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aichatexport"
+version = "0.1.0"
+description = "AIchatExport：AI 对话全量导出 + 知识汇总 + 脑图（本人账号、本地留存）"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2",
+    "PyYAML>=6",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+cdp = ["playwright>=1.40"]
+crypto = ["cryptography>=41"]
+cache = ["plyvel>=1.5"]
+v8 = ["v8serialize>=3"]
+
+[project.scripts]
+aichatexport = "aichatexport.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aichatexport*"]

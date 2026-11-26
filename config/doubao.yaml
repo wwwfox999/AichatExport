@@ -1,0 +1,110 @@
+# 豆包（PC 客户端 / Web）
+#
+# 方案书 3.3.4 明确要求：豆包的接口路径必须现场发现，不做猜测。
+# 因此下面的 path 留空，首次使用前必须执行：
+#   python -m aichatexport sniff --product doubao
+# 按打印出的真实请求把 api.list / api.detail 补全（或直接把打印的 yaml 片段粘过来）。
+
+product: doubao
+display_name: 豆包
+api_status: unverified
+
+web:
+  origin: https://www.doubao.com
+  login_url: https://www.doubao.com/chat/
+  app_url_patterns:
+    - doubao.com
+
+profiles:
+  - "{LOCALAPPDATA}/Doubao/User Data/Default"
+  - "{APPDATA}/Doubao/User Data/Default"
+  - "{LOCALAPPDATA}/Programs/Doubao/User Data/Default"
+
+launch:
+  process_names: [Doubao.exe]
+  install_candidates:
+    - "{LOCALAPPDATA}/Programs/Doubao/Doubao.exe"
+    - "{PROGRAMFILES}/Doubao/Doubao.exe"
+  cdp_port: 9222
+  # 若客户端用 Electron，--remote-debugging-port 由 Chromium 直接识别
+  cdp_args: ["--remote-debugging-port=9222"]
+
+api:
+  base_url: https://www.doubao.com
+  # 豆包的 HTTP 由 Electron 主进程代发（agw-js-conv/encoding=utf-8），
+  # CDP 能抓到响应但重放一律返回 712010202 参数错误，因此不提供 cdp 通道。
+  cdp_supported: false
+  page_size: 30
+  list:
+    path: null
+    pagination: cursor
+    params:
+      cursor: "{cursor}"
+      count: "{limit}"
+    response:
+      items: [data.conversations, data.conversation_list]
+      has_more: [data.hasMore, data.has_more]
+      total: [data.total, data.totalResults]
+  detail:
+    path: null
+    pagination: offset
+    page_size: 30
+    sort: asc
+    params:
+      conv_id: "{conv_id}"
+      offset: "{offset}"
+      limit: "{limit}"
+    response:
+      items: data.messages
+      has_more: data.has_more
+
+auth:
+  cookie_domains: [doubao.com, .doubao.com, .bytedance.com]
+  refresh:
+    path: null
+    method: GET
+  signature_headers: [sign, signature, msToken, a_bogus, X-Bogus, timestamp, nonce, x-request-id]
+
+fields:
+  conversation:
+    conv_id: [conversation_id, conv_id, id]
+    title: [name, title, conversation_name]
+    created_at: [create_time, created_at]
+    updated_at: [update_time, updated_at]
+    message_count: [latest_index, message_count, msg_count]
+    model: [bot_id, model, model_name]
+    is_deleted: [is_deleted, deleted]
+  message:
+    msg_id: [message_id, msg_id, id]
+    parent_id: [parent_id]
+    role: [role, sender]
+    content: [content, text]
+    ts: [create_time, ts]
+    edited: [is_edited, edited]
+
+# 实测（Chromium 147 / 2026-11）：会话列表项里带 messages 字段，但通常是空数组；
+# 消息正文需要 L0/L1 在线拉取。数字角色映射未实测，先按常见约定。
+role_map:
+  "1": user
+  "2": assistant
+  "3": system
+  user: user
+  assistant: assistant
+  system: system
+  tool: tool
+
+cache:
+  local_storage_pattern: "Local Storage/leveldb"
+  indexeddb_patterns:
+    - "IndexedDB/*doubao*.indexeddb.leveldb"
+    - "IndexedDB/*.indexeddb.leveldb"
+  response_key_regex: '^(?:_)?(?P<path>/api/[^|]+)\|(?P<conv>[^|]*)\|(?P<offset>\d+)\|(?P<limit>\d+)$'
+
+ui:
+  conversation_item: "[class*=conversation-item], [class*=session-item]"
+  scroll_container: "[class*=conversation-list], [class*=session-list], aside"
+  message_item: "[class*=message-item], [class*=chat-message], [data-role]"
+  role_attr: "data-role"
+  text_selector: "[class*=content], [class*=bubble]"
+  loading_selector: "[class*=loading], [class*=typing]"
+  expand_selector: "[class*=expand], [class*=展开]"

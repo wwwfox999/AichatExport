@@ -1,0 +1,119 @@
+# ima（ima.copilot，腾讯）
+#
+# 本机实测（2026-11）：Chromium 150，profile 位于
+#   %LOCALAPPDATA%\ima.copilot\User Data\Default
+# cookie 域 ima.qq.com；IndexedDB 有 https_ima.qq.com。
+#
+# 接口路径未内置。桌面端禁用 CDP，在线采集改走网页会话：
+# 选择 replay 会用 Playwright（系统 Edge）打开 https://ima.qq.com/，
+# 克隆页面自身的 x-ima-cookie 后调用 history / session_logic 接口。
+
+product: ima
+display_name: ima
+engine: chromium
+api_status: unverified
+
+web:
+  origin: https://ima.qq.com
+  login_url: https://ima.qq.com/
+
+profiles:
+  - "{LOCALAPPDATA}/ima.copilot/User Data/Default"
+  - "{LOCALAPPDATA}/Programs/ima/User Data/Default"
+  - "{PROGRAMFILES}/ima/User Data/Default"
+
+launch:
+  process_names: [ima.copilot.exe]
+  install_candidates:
+    - "{LOCALAPPDATA}/Programs/ima/ima.copilot.exe"
+    - "{PROGRAMFILES}/ima/ima.copilot.exe"
+    - "D:/ima/ima.copilot/ima.copilot.exe"
+    - "{PROGRAMFILES}/ima.copilot/ima.copilot.exe"
+  cdp_port: 9222
+  cdp_args: ["--remote-debugging-port=9222"]
+
+api:
+  base_url: https://ima.qq.com
+  # ima 桌面端完全禁用远程调试：命令行能看到 --remote-debugging-port，但端口不监听，
+  # 传 --remote-debugging-port=0 也不生成 DevToolsActivePort。正文只能走网页会话（replay）。
+  cdp_supported: false
+  page_size: 30
+  list:
+    path: null
+    pagination: cursor
+    params:
+      cursor: "{cursor}"
+      count: "{limit}"
+    response:
+      items: [data.conversations, data.conversation_list, data.list]
+      has_more: [data.hasMore, data.has_more]
+      total: [data.total, data.totalResults]
+  detail:
+    path: null
+    pagination: offset
+    page_size: 30
+    sort: asc
+    params:
+      conv_id: "{conv_id}"
+      offset: "{offset}"
+      limit: "{limit}"
+    response:
+      items: [data.messages, data.list]
+      has_more: data.has_more
+
+auth:
+  cookie_domains: [ima.qq.com, .qq.com]
+  signature_headers: [sign, signature, msToken, a_bogus, X-Bogus, timestamp, nonce, x-request-id]
+
+fields:
+  conversation:
+    conv_id: [conversation_id, conv_id, id]
+    title: [title, name, conversation_name]
+    created_at: [create_time, created_at, ctime]
+    updated_at: [update_time, updated_at, mtime]
+    message_count: [message_count, msg_count]
+    model: [model, model_name]
+    is_deleted: [is_deleted, deleted]
+  message:
+    msg_id: [message_id, msg_id, id]
+    parent_id: [parent_id]
+    role: [role, sender]
+    content: [content, text]
+    ts: [create_time, ts, created_at]
+    edited: [is_edited, edited]
+
+role_map:
+  "0": user
+  "1": assistant
+  user: user
+  assistant: assistant
+  system: system
+  tool: tool
+
+cache:
+  local_storage_pattern: "Local Storage/leveldb"
+  indexeddb_patterns:
+    - "IndexedDB/*ima*.indexeddb.leveldb"
+    - "IndexedDB/*.indexeddb.leveldb"
+  response_key_regex: '^(?:_)?(?P<path>/api/[^|]+)\|(?P<conv>[^|]*)\|(?P<offset>\d+)\|(?P<limit>\d+)$'
+
+# ima 桌面端禁用 CDP，在线采集改走网页版会话：
+# 首次运行会打开浏览器等待登录（微信扫码/自动登录），之后复用 profile。
+web_session:
+  login_url: https://ima.qq.com/
+  profile_dir: null          # 默认 data/cache/pw-ima
+  channel: msedge            # 用系统 Edge，免下载 Playwright Chromium
+  headless: false
+  history_filter: 3          # 3 = 会话 tab
+  history_limit: 20
+  msgs_limit: 20             # get_session 上限 20，更多历史走 get_message
+  message_limit: 50
+
+ui:
+  conversation_item: "[class*=conversation], [class*=session], [class*=chat-item]"
+  scroll_container: "[class*=conversation-list], [class*=session-list], aside"
+  message_item: "[class*=message], [data-role]"
+  role_attr: "data-role"
+  text_selector: "[class*=content], [class*=bubble], [class*=markdown]"
+  loading_selector: "[class*=loading], [class*=typing]"
+  expand_selector: "[class*=expand], [class*=展开]"
